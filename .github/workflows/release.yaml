@@ -13,6 +13,7 @@
             default: 'warning'
 
     env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       DANDANAPI_APPID: ${{ secrets.DANDANAPI_APPID }}
       DANDANAPI_KEY: ${{ secrets.DANDANAPI_KEY }}
       KAZUMI_APPID: ${{ secrets.KAZUMI_APPID }}
