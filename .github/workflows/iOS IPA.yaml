@@ -1,0 +1,70 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "ios-*"
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DANDANAPI_APPID: ${{ secrets.DANDANAPI_APPID }}
+      DANDANAPI_KEY: ${{ secrets.DANDANAPI_KEY }}
+      KAZUMI_APPID: ${{ secrets.KAZUMI_APPID }}
+      KAZUMI_KEY: ${{ secrets.KAZUMI_KEY }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: pubspec.yaml
+          channel: stable
+          cache: true
+
+      - name: Install CocoaPods dependencies
+        run: |
+          echo "Podfile platform:"
+          sed -n '1,5p' ios/Podfile
+          grep -n "IPHONEOS_DEPLOYMENT_TARGET" ios/Runner.xcodeproj/project.pbxproj | sort -u
+          rm -rf ios/Pods ios/Podfile.lock ios/.symlinks
+          flutter pub get
+          cd ios
+          pod install
+          cd ..
+
+      - name: Build unsigned iOS app
+        run: |
+          flutter build ios \
+            --release \
+            --no-codesign \
+            --dart-define=DANDANAPI_APPID=$DANDANAPI_APPID \
+            --dart-define=DANDANAPI_KEY=$DANDANAPI_KEY \
+            --dart-define=KAZUMI_APPID=$KAZUMI_APPID \
+            --dart-define=KAZUMI_KEY=$KAZUMI_KEY
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "::error::Unsigned Runner.app not found at $APP_PATH"
+            find build/ios -maxdepth 4 -type d -name "*.app" -print
+            exit 1
+          fi
+
+          rm -rf build/unsigned-ipa Payload
+          mkdir -p Payload build/unsigned-ipa
+          cp -R "$APP_PATH" Payload/Runner.app
+          ditto -c -k --sequesterRsrc --keepParent Payload \
+            build/unsigned-ipa/KazumiPlus-ios-unsigned.ipa
+          rm -rf Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: KazumiPlus-iOS-Unsigned-IPA
+          path: build/unsigned-ipa/*.ipa
+          if-no-files-found: error
